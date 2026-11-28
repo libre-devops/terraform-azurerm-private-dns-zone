@@ -34,7 +34,8 @@ Zones come from four sources, all optional and combined:
 - **Forward zones** you name in `private_dns_zones` (with an optional custom `soa_record`).
 - **Reverse zones** two ways: named directly in `private_dns_zones` (including IPv6 `ip6.arpa`), or
   derived from IPv4 CIDRs in `reverse_dns_zone_cidrs` (`192.168.1.0/24` -> `1.168.192.in-addr.arpa`;
-  /8, /16 and /24 boundaries).
+  a prefix off the /8, /16 and /24 boundaries derives the classless dash form, for example
+  `192.0.2.128/26` -> `128-26.2.0.192.in-addr.arpa`).
 - **The canonical Azure Private Link set** via `create_default_privatelink_zones` (60+ global zones,
   overridable through `privatelink_dns_zones`), plus the region-specific ones (AKS, backup, file sync,
   Kusto) via `create_regional_privatelink_zones` and `location`.
@@ -44,6 +45,13 @@ usual "link all privatelink zones to the hub" case), and per-zone `vnet_links` a
 anything bespoke (for example enabling auto-registration on one forward zone). `check` blocks warn if
 regional zones are requested without a location, or if two zones would auto-register the same vnet.
 
+Every argument and block of both resources can be set through an input; nothing is left out.
+
+**Timeouts:** `timeouts` sets the timeouts of every zone the module creates, generated ones included,
+and a zone in `private_dns_zones` can set its own `timeouts`, which win key by key. Each vnet link
+entry (in `default_vnet_links` or a zone's `vnet_links`) takes `timeouts` for that link. Every key is
+optional with no default, so the provider's own default applies unless you set one.
+
 Pairs with the [private-endpoint](https://github.com/libre-devops/terraform-azurerm-private-endpoint)
 module: feed `private_dns_zone_ids_zipmap` (or `private_dns_zone_ids`) into its DNS zone group.
 
@@ -52,7 +60,7 @@ module: feed `private_dns_zone_ids_zipmap` (or `private_dns_zone_ids`) into its 
 ```hcl
 module "private_dns_zone" {
   source  = "libre-devops/private-dns-zone/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids["rg-dns-hub-prd-001"]
   location          = "uksouth"
@@ -70,12 +78,29 @@ module "private_dns_zone" {
 }
 ```
 
+## Upgrading from 4.x
+
+This release needs azurerm `>= 5.0.0, < 6.0.0`. No input changes: a 4.x call works as it is.
+
+azurerm 5 removed `private_dns_zone_name` and `resource_group_name` from
+`azurerm_private_dns_zone_virtual_network_link` in favour of `private_dns_zone_id`. The module creates
+the zones itself and already set both from them, so it now passes each link its zone's id, and the
+link stays in the zone's resource group. azurerm reads `private_dns_zone_id` back from each existing
+link's own id when it refreshes, so a plan after the upgrade should not replace the links.
+
+azurerm 5 also registers no resource providers by default. Private DNS zones and vnet links need
+`Microsoft.Network`, so the calling stack's provider block should list it, for example
+`resource_providers_to_register = ["Microsoft.Network"]`, as the examples do.
+
+Everything else is new and optional: `timeouts`, and `timeouts` in each `private_dns_zones` entry and
+in each vnet link entry.
+
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - a single forward zone, no links.
 - [`examples/complete`](./examples/complete) - a forward zone with a custom SOA and registration link,
-  CIDR-derived reverse zones, the privatelink set (trimmed for speed), regional zones, and a default
-  hub link on every zone.
+  CIDR-derived reverse zones, the privatelink set (trimmed for speed), regional zones, a default hub
+  link on every zone, and timeouts.
 
 ## Developing
 
@@ -86,7 +111,8 @@ just with `brew install just`, or `uv tool add rust-just` then `uv run just <rec
 
 Run `just` to list recipes: `just update-ldo-pwsh`, `just validate`, `just scan` (Trivy only),
 `just pwsh-analyze`, `just plan`, `just apply`, `just destroy`, `just e2e` (apply then always destroy),
-`just test`, and `just docs`. Releasing is also `just`:
+`just test`, `just schema-coverage` (every provider argument and block exposed; needs uv), and
+`just docs`. Releasing is also `just`:
 `just increment-release [patch|minor|major]` bumps, tags, and publishes a GitHub release, and the
 Terraform Registry picks up the tag.
 

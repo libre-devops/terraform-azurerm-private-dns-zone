@@ -45,14 +45,14 @@ module "tags" {
 
 module "rg" {
   source  = "libre-devops/rg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_groups = [{ name = local.rg_name, location = local.location, tags = module.tags.tags }]
 }
 
 module "network" {
   source  = "libre-devops/network/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -67,7 +67,7 @@ module "network" {
 # every zone stays registration-free (a vnet may auto-register in only one zone).
 module "network_spoke" {
   source  = "libre-devops/network/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -83,13 +83,15 @@ module "network_spoke" {
 # - reverse zones derived from two CIDRs (/24 and /16);
 # - the canonical privatelink set (overridden here to a short list so the self-test stays quick);
 # - the regional privatelink zones, rendered with location;
-# - a default vnet link applied to every zone above.
+# - a default vnet link applied to every zone above;
+# - timeouts for every zone, one zone's own, and a vnet link's.
 module "private_dns_zone" {
   source = "../../"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
   tags              = module.tags.tags
+  timeouts          = { create = "45m", delete = "45m" }
 
   private_dns_zones = {
     "internal.example.com" = {
@@ -97,6 +99,7 @@ module "private_dns_zone" {
         email = "hostmaster.internal.example.com"
         ttl   = 3600
       }
+      timeouts = { create = "60m" }
       vnet_links = {
         "spoke-registration" = {
           virtual_network_id   = module.network_spoke.vnet_id
@@ -120,6 +123,7 @@ module "private_dns_zone" {
   default_vnet_links = {
     "hub" = {
       virtual_network_id = module.network.vnet_id
+      timeouts           = { create = "45m" }
     }
   }
 }
@@ -128,9 +132,9 @@ module "private_dns_zone" {
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
-| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 4.0.0, < 5.0.0 |
+| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Providers
 
@@ -139,11 +143,11 @@ No providers.
 ## Modules
 
 | Name | Source | Version |
-|------|--------|---------|
-| <a name="module_network"></a> [network](#module\_network) | libre-devops/network/azurerm | ~> 4.0 |
-| <a name="module_network_spoke"></a> [network\_spoke](#module\_network\_spoke) | libre-devops/network/azurerm | ~> 4.0 |
+| ---- | ------ | ------- |
+| <a name="module_network"></a> [network](#module\_network) | libre-devops/network/azurerm | ~> 5.0 |
+| <a name="module_network_spoke"></a> [network\_spoke](#module\_network\_spoke) | libre-devops/network/azurerm | ~> 5.0 |
 | <a name="module_private_dns_zone"></a> [private\_dns\_zone](#module\_private\_dns\_zone) | ../../ | n/a |
-| <a name="module_rg"></a> [rg](#module\_rg) | libre-devops/rg/azurerm | ~> 4.0 |
+| <a name="module_rg"></a> [rg](#module\_rg) | libre-devops/rg/azurerm | ~> 5.0 |
 | <a name="module_tags"></a> [tags](#module\_tags) | libre-devops/tags/azurerm | ~> 4.0 |
 
 ## Resources
@@ -153,7 +157,7 @@ No resources.
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_deployed_branch"></a> [deployed\_branch](#input\_deployed\_branch) | Git branch the deployment came from. Auto-filled in CI from TF\_VAR\_deployed\_branch. | `string` | `""` | no |
 | <a name="input_deployed_repo"></a> [deployed\_repo](#input\_deployed\_repo) | Repository URL the deployment came from. Auto-filled in CI from TF\_VAR\_deployed\_repo. | `string` | `""` | no |
 | <a name="input_loc"></a> [loc](#input\_loc) | Outfix: short Azure region code used in resource names (for example uks). | `string` | `"uks"` | no |
@@ -163,7 +167,7 @@ No resources.
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_private_dns_zone_ids"></a> [private\_dns\_zone\_ids](#output\_private\_dns\_zone\_ids) | Map of zone name to zone id. |
 | <a name="output_private_dns_zone_ids_zipmap"></a> [private\_dns\_zone\_ids\_zipmap](#output\_private\_dns\_zone\_ids\_zipmap) | Map of zone name to { name, id }. |
 | <a name="output_private_dns_zone_names"></a> [private\_dns\_zone\_names](#output\_private\_dns\_zone\_names) | The names of the zones created. |

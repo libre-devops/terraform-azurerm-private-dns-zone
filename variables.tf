@@ -13,12 +13,18 @@ variable "create_regional_privatelink_zones" {
 # Vnet links applied to every zone the module creates. The common case is linking all zones to the
 # hub vnet; per-zone vnet_links (in private_dns_zones) are merged on top of these.
 variable "default_vnet_links" {
-  description = "Vnet links added to every zone this module creates, keyed by link name. Merged with any per-zone vnet_links."
+  description = "Vnet links added to every zone this module creates, keyed by link name. Merged with any per-zone vnet_links. timeouts sets the link's create, read, update and delete timeouts (for example \"30m\"); each key left unset uses the provider's default."
   type = map(object({
     virtual_network_id   = string
     registration_enabled = optional(bool, false)
     resolution_policy    = optional(string)
     tags                 = optional(map(string))
+    timeouts = optional(object({
+      create = optional(string)
+      read   = optional(string)
+      update = optional(string)
+      delete = optional(string)
+    }), {})
   }))
   default = {}
 }
@@ -32,7 +38,14 @@ variable "location" {
 # Forward zones, and any reverse zones you prefer to name explicitly (for example IPv6 ip6.arpa).
 # Keyed by the full zone name. Reverse zones can also be derived from CIDRs, see reverse_dns_zone_cidrs.
 variable "private_dns_zones" {
-  description = "Map of private DNS zones to create, keyed by zone name (for example \"internal.example.com\" or \"1.168.192.in-addr.arpa\")."
+  description = <<-EOT
+    Map of private DNS zones to create, keyed by zone name (for example "internal.example.com" or
+    "1.168.192.in-addr.arpa").
+
+    timeouts sets the zone's own create, read, update and delete timeouts (for example "30m"). Each key
+    set here wins over the module-wide timeouts for this zone; a key unset in both uses the provider's
+    default. Each vnet_links entry takes timeouts for that link in the same way.
+  EOT
   type = map(object({
     soa_record = optional(object({
       email        = string
@@ -43,11 +56,23 @@ variable "private_dns_zones" {
       ttl          = optional(number)
       tags         = optional(map(string))
     }))
+    timeouts = optional(object({
+      create = optional(string)
+      read   = optional(string)
+      update = optional(string)
+      delete = optional(string)
+    }), {})
     vnet_links = optional(map(object({
       virtual_network_id   = string
       registration_enabled = optional(bool, false)
       resolution_policy    = optional(string)
       tags                 = optional(map(string))
+      timeouts = optional(object({
+        create = optional(string)
+        read   = optional(string)
+        update = optional(string)
+        delete = optional(string)
+      }), {})
     })), {})
   }))
   default = {}
@@ -134,7 +159,7 @@ variable "resource_group_id" {
   }
 }
 
-# IPv4 CIDRs whose in-addr.arpa reverse lookup zone should be created. Only octet-boundary prefixes
+# IPv4 CIDRs whose in-addr.arpa reverse lookup zone should be created.
 # Octet-aligned prefixes (/8, /16, /24) derive the exact classful zone; anything else derives the
 # documented classless dash form, exact to the range. IPv6 reverse (ip6.arpa) zones should be
 # passed by name in private_dns_zones.
@@ -156,4 +181,16 @@ variable "tags" {
   description = "Tags applied to every zone and vnet link created by the module."
   type        = map(string)
   default     = {}
+}
+
+variable "timeouts" {
+  description = "Timeouts for every private DNS zone the module creates, generated ones included (create, read, update and delete, for example \"30m\"). A zone in private_dns_zones can set its own timeouts, which win key by key. Each key left unset uses the provider's default. Vnet links take their own timeouts in each link entry."
+  type = object({
+    create = optional(string)
+    read   = optional(string)
+    update = optional(string)
+    delete = optional(string)
+  })
+  default  = {}
+  nullable = false
 }

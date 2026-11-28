@@ -21,18 +21,32 @@ resource "azurerm_private_dns_zone" "this" {
       tags         = coalesce(soa_record.value.tags, var.tags)
     }
   }
+
+  timeouts {
+    create = local.zone_timeouts[each.value].create
+    read   = local.zone_timeouts[each.value].read
+    update = local.zone_timeouts[each.value].update
+    delete = local.zone_timeouts[each.value].delete
+  }
 }
 
 # Vnet links: the shared default_vnet_links applied to every zone, plus any per-zone links, flattened
-# to one resource per (zone, link).
+# to one resource per (zone, link). azurerm 5 takes the zone's id in place of its name and resource
+# group; the link is created in the zone's resource group.
 resource "azurerm_private_dns_zone_virtual_network_link" "this" {
   for_each = local.vnet_link_keys
 
-  resource_group_name   = local.rg_name
-  tags                  = coalesce(local.zone_links[each.value.zone_name][each.value.link_name].tags, var.tags)
-  name                  = each.value.link_name
-  private_dns_zone_name = azurerm_private_dns_zone.this[each.value.zone_name].name
-  virtual_network_id    = local.zone_links[each.value.zone_name][each.value.link_name].virtual_network_id
-  registration_enabled  = local.zone_links[each.value.zone_name][each.value.link_name].registration_enabled
-  resolution_policy     = local.zone_links[each.value.zone_name][each.value.link_name].resolution_policy
+  tags                 = coalesce(local.zone_links[each.value.zone_name][each.value.link_name].tags, var.tags)
+  name                 = each.value.link_name
+  private_dns_zone_id  = azurerm_private_dns_zone.this[each.value.zone_name].id
+  virtual_network_id   = local.zone_links[each.value.zone_name][each.value.link_name].virtual_network_id
+  registration_enabled = local.zone_links[each.value.zone_name][each.value.link_name].registration_enabled
+  resolution_policy    = local.zone_links[each.value.zone_name][each.value.link_name].resolution_policy
+
+  timeouts {
+    create = local.zone_links[each.value.zone_name][each.value.link_name].timeouts.create
+    read   = local.zone_links[each.value.zone_name][each.value.link_name].timeouts.read
+    update = local.zone_links[each.value.zone_name][each.value.link_name].timeouts.update
+    delete = local.zone_links[each.value.zone_name][each.value.link_name].timeouts.delete
+  }
 }

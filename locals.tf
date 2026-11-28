@@ -36,6 +36,17 @@ locals {
   # SOA record only comes from explicitly declared zones; generated zones use the Azure default SOA.
   zone_soa = { for z in local.all_zone_names : z => try(var.private_dns_zones[z].soa_record, null) }
 
+  # Timeouts per zone: a declared zone's own timeouts win key by key over the module-wide timeouts,
+  # which also cover the generated zones. A key unset in both stays null, so the provider's default
+  # applies.
+  zone_timeouts = {
+    for z in local.all_zone_names : z => {
+      for k, v in var.timeouts : k => (
+        contains(keys(var.private_dns_zones), z) ? (var.private_dns_zones[z].timeouts[k] != null ? var.private_dns_zones[z].timeouts[k] : v) : v
+      )
+    }
+  }
+
   # Effective vnet links per zone: the shared default_vnet_links for every zone, with any per-zone
   # links (from private_dns_zones) merged on top.
   zone_links = {

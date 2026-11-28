@@ -117,3 +117,128 @@ run "rejects_a_prefix_wider_than_slash_eight" {
 
   expect_failures = [var.reverse_dns_zone_cidrs]
 }
+
+# azurerm 5 links a vnet to a zone by the zone's id, not its name and resource group. The zone's id
+# is only known after apply, so it is overridden here to check, at plan, that each link takes the id
+# of its own zone.
+run "links_take_their_zone_id" {
+  command = plan
+
+  override_resource {
+    target          = azurerm_private_dns_zone.this["internal.example.com"]
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001/providers/Microsoft.Network/privateDnsZones/internal.example.com"
+    }
+  }
+
+  override_resource {
+    target          = azurerm_private_dns_zone.this["10.in-addr.arpa"]
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001/providers/Microsoft.Network/privateDnsZones/10.in-addr.arpa"
+    }
+  }
+
+  variables {
+    private_dns_zones = {
+      "internal.example.com" = {}
+      "10.in-addr.arpa"      = {}
+    }
+    default_vnet_links = {
+      "hub" = {
+        virtual_network_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet-hub"
+      }
+    }
+  }
+
+  assert {
+    condition     = azurerm_private_dns_zone_virtual_network_link.this["internal.example.com|hub"].private_dns_zone_id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001/providers/Microsoft.Network/privateDnsZones/internal.example.com"
+    error_message = "A vnet link should take its own zone's id as private_dns_zone_id."
+  }
+
+  assert {
+    condition     = azurerm_private_dns_zone_virtual_network_link.this["10.in-addr.arpa|hub"].private_dns_zone_id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001/providers/Microsoft.Network/privateDnsZones/10.in-addr.arpa"
+    error_message = "Each zone's link should take that zone's id, not another's."
+  }
+}
+
+run "timeouts_reach_zones_and_links" {
+  command = plan
+
+  variables {
+    create_default_privatelink_zones = true
+    privatelink_dns_zones            = ["privatelink.blob.core.windows.net"]
+    timeouts                         = { create = "45m", delete = "40m" }
+    private_dns_zones = {
+      "internal.example.com" = {
+        timeouts = { read = "3m", delete = "10m" }
+        vnet_links = {
+          "spoke" = {
+            virtual_network_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet-spoke"
+            timeouts           = { update = "25m" }
+          }
+        }
+      }
+    }
+    default_vnet_links = {
+      "hub" = {
+        virtual_network_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet-hub"
+        timeouts           = { create = "20m" }
+      }
+    }
+  }
+
+  assert {
+    condition     = azurerm_private_dns_zone.this["privatelink.blob.core.windows.net"].timeouts.create == "45m" && azurerm_private_dns_zone.this["privatelink.blob.core.windows.net"].timeouts.delete == "40m"
+    error_message = "The module-wide timeouts should reach a generated zone."
+  }
+
+  assert {
+    condition     = azurerm_private_dns_zone.this["privatelink.blob.core.windows.net"].timeouts.read == null && azurerm_private_dns_zone.this["privatelink.blob.core.windows.net"].timeouts.update == null
+    error_message = "Timeouts the caller leaves out should stay unset, so the provider's defaults apply."
+  }
+
+  assert {
+    condition     = azurerm_private_dns_zone.this["internal.example.com"].timeouts.delete == "10m" && azurerm_private_dns_zone.this["internal.example.com"].timeouts.read == "3m"
+    error_message = "A declared zone's own timeouts should win over the module-wide ones."
+  }
+
+  assert {
+    condition     = azurerm_private_dns_zone.this["internal.example.com"].timeouts.create == "45m"
+    error_message = "A key a declared zone leaves unset should fall back to the module-wide timeouts."
+  }
+
+  assert {
+    condition     = azurerm_private_dns_zone_virtual_network_link.this["privatelink.blob.core.windows.net|hub"].timeouts.create == "20m"
+    error_message = "A default vnet link's timeouts should reach the link on every zone."
+  }
+
+  assert {
+    condition     = azurerm_private_dns_zone_virtual_network_link.this["internal.example.com|spoke"].timeouts.update == "25m"
+    error_message = "A per-zone vnet link's timeouts should reach that link."
+  }
+}
+
+run "timeouts_unset_by_default" {
+  command = plan
+
+  variables {
+    private_dns_zones = { "internal.example.com" = {} }
+    default_vnet_links = {
+      "hub" = {
+        virtual_network_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet-hub"
+      }
+    }
+  }
+
+  assert {
+    condition     = alltrue([for k, v in azurerm_private_dns_zone.this["internal.example.com"].timeouts : v == null])
+    error_message = "No zone timeout should be set unless the caller sets one."
+  }
+
+  assert {
+    condition     = alltrue([for k, v in azurerm_private_dns_zone_virtual_network_link.this["internal.example.com|hub"].timeouts : v == null])
+    error_message = "No vnet link timeout should be set unless the caller sets one."
+  }
+}

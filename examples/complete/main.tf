@@ -19,14 +19,14 @@ module "tags" {
 
 module "rg" {
   source  = "libre-devops/rg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_groups = [{ name = local.rg_name, location = local.location, tags = module.tags.tags }]
 }
 
 module "network" {
   source  = "libre-devops/network/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -41,7 +41,7 @@ module "network" {
 # every zone stays registration-free (a vnet may auto-register in only one zone).
 module "network_spoke" {
   source  = "libre-devops/network/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -57,13 +57,15 @@ module "network_spoke" {
 # - reverse zones derived from two CIDRs (/24 and /16);
 # - the canonical privatelink set (overridden here to a short list so the self-test stays quick);
 # - the regional privatelink zones, rendered with location;
-# - a default vnet link applied to every zone above.
+# - a default vnet link applied to every zone above;
+# - timeouts for every zone, one zone's own, and a vnet link's.
 module "private_dns_zone" {
   source = "../../"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
   tags              = module.tags.tags
+  timeouts          = { create = "45m", delete = "45m" }
 
   private_dns_zones = {
     "internal.example.com" = {
@@ -71,6 +73,7 @@ module "private_dns_zone" {
         email = "hostmaster.internal.example.com"
         ttl   = 3600
       }
+      timeouts = { create = "60m" }
       vnet_links = {
         "spoke-registration" = {
           virtual_network_id   = module.network_spoke.vnet_id
@@ -94,6 +97,7 @@ module "private_dns_zone" {
   default_vnet_links = {
     "hub" = {
       virtual_network_id = module.network.vnet_id
+      timeouts           = { create = "45m" }
     }
   }
 }
