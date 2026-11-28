@@ -122,19 +122,20 @@ run "rejects_a_prefix_wider_than_slash_eight" {
 # is only known after apply, so it is overridden here to check, at plan, that each link takes the id
 # of its own zone.
 run "links_take_their_zone_id" {
-  command = plan
+  # apply against the mocked provider, with each zone's id overridden to a valid one: overrides take
+  # effect at apply in every Terraform the module supports (override_during = plan needs 1.11, and CI
+  # tests the module's 1.9 floor).
+  command = apply
 
   override_resource {
-    target          = azurerm_private_dns_zone.this["internal.example.com"]
-    override_during = plan
+    target = azurerm_private_dns_zone.this["internal.example.com"]
     values = {
       id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001/providers/Microsoft.Network/privateDnsZones/internal.example.com"
     }
   }
 
   override_resource {
-    target          = azurerm_private_dns_zone.this["10.in-addr.arpa"]
-    override_during = plan
+    target = azurerm_private_dns_zone.this["10.in-addr.arpa"]
     values = {
       id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001/providers/Microsoft.Network/privateDnsZones/10.in-addr.arpa"
     }
@@ -153,13 +154,18 @@ run "links_take_their_zone_id" {
   }
 
   assert {
-    condition     = azurerm_private_dns_zone_virtual_network_link.this["internal.example.com|hub"].private_dns_zone_id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001/providers/Microsoft.Network/privateDnsZones/internal.example.com"
+    condition     = azurerm_private_dns_zone_virtual_network_link.this["internal.example.com|hub"].private_dns_zone_id == azurerm_private_dns_zone.this["internal.example.com"].id
     error_message = "A vnet link should take its own zone's id as private_dns_zone_id."
   }
 
   assert {
-    condition     = azurerm_private_dns_zone_virtual_network_link.this["10.in-addr.arpa|hub"].private_dns_zone_id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001/providers/Microsoft.Network/privateDnsZones/10.in-addr.arpa"
-    error_message = "Each zone's link should take that zone's id, not another's."
+    condition     = azurerm_private_dns_zone_virtual_network_link.this["10.in-addr.arpa|hub"].private_dns_zone_id == azurerm_private_dns_zone.this["10.in-addr.arpa"].id
+    error_message = "Each zone's link should take that zone's id."
+  }
+
+  assert {
+    condition     = azurerm_private_dns_zone_virtual_network_link.this["10.in-addr.arpa|hub"].private_dns_zone_id != azurerm_private_dns_zone.this["internal.example.com"].id
+    error_message = "A link must not take another zone's id."
   }
 }
 
