@@ -5,7 +5,7 @@ variable "create_default_privatelink_zones" {
 }
 
 variable "create_regional_privatelink_zones" {
-  description = "Create the region-specific privatelink zones (AKS, backup, file sync, Kusto). Requires location. Off by default."
+  description = "Create the region-specific privatelink zones for location: AKS (privatelink.<region>.azmk8s.io), Container Apps, Data Explorer (Kusto), Managed Prometheus, Azure Backup (privatelink.<geo code>.backup.windowsazure.com, with the geo code from region_code or the built-in list), and the older privatelink.<region>.backup.windowsazure.com and <region>.privatelink.afs.azure.net names. Requires location. Off by default."
   type        = bool
   default     = false
 }
@@ -79,7 +79,7 @@ variable "private_dns_zones" {
 }
 
 variable "privatelink_dns_zones" {
-  description = "The set of global Azure Private Link zone names created when create_default_privatelink_zones is true. Defaults to the canonical global set; override to trim or extend it."
+  description = "The set of global Azure Private Link zone names created when create_default_privatelink_zones is true. Defaults to the canonical global set; override to trim or extend it. Zones for tenant-wide or shared private links (privatelink.azure.com, privatelink.wvd.microsoft.com, privatelink-global.wvd.microsoft.com, privatelink.fabric.microsoft.com, privatelink.purview-service.microsoft.com) are left out: a linked zone without the matching endpoint can break that service's name resolution for every linked network, so add them through private_dns_zones when you deploy those private links."
   type        = set(string)
   default = [
     "privatelink.azure-automation.net",
@@ -145,8 +145,33 @@ variable "privatelink_dns_zones" {
     "privatelink.azuredatabricks.net",
     "privatelink.cognitiveservices.azure.com",
     "privatelink.openai.azure.com",
-    "privatelink.blob.storage.azure.net"
+    "privatelink.blob.storage.azure.net",
+    "privatelink.services.ai.azure.com",
+    "privatelink.account.maps.azure.com",
+    "privatelink.afs.azure.net",
+    "privatelink.analytics.cosmos.azure.com",
+    "privatelink.api.adu.microsoft.com",
+    "privatelink.api.videoindexer.ai",
+    "privatelink.attest.azure.net",
+    "privatelink.azurehealthcareapis.com",
+    "privatelink.azureiotcentral.com",
+    "privatelink.dicom.azurehealthcareapis.com",
+    "privatelink.dp.kubernetesconfiguration.azure.com",
+    "privatelink.grafana.azure.com",
+    "privatelink.mongocluster.cosmos.azure.com",
+    "privatelink.postgres.cosmos.azure.com",
+    "privatelink.prod.powerquery.microsoft.com",
+    "privatelink.redis.azure.net",
+    "privatelink.sqlx.cosmos.azure.com",
+    "privatelink.ts.eventgrid.azure.net",
+    "privatelink.webpubsub.azure.com"
   ]
+}
+
+variable "region_code" {
+  description = "Azure Backup geo code for location (for example uks for uksouth), used to name the regional Azure Backup zone privatelink.<geo code>.backup.windowsazure.com. Looked up from location in the module's built-in list when null; set it for a region the list does not know yet."
+  type        = string
+  default     = null
 }
 
 variable "resource_group_id" {

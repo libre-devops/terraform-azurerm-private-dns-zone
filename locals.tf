@@ -15,13 +15,104 @@ locals {
   ]
 
   # Region-specific privatelink zones, rendered with location when the caller opts in.
+  # privatelink.%s.backup.windowsazure.com and %s.privatelink.afs.azure.net predate the current
+  # Microsoft list (Azure Backup names its zone by geo code, below, and File Sync uses the global
+  # privatelink.afs.azure.net); they stay so existing zones are not removed.
   regional_templates = [
     "privatelink.%s.azmk8s.io",
     "privatelink.%s.backup.windowsazure.com",
     "%s.privatelink.afs.azure.net",
     "privatelink.%s.kusto.windows.net",
+    "privatelink.%s.azurecontainerapps.io",
+    "privatelink.%s.prometheus.monitor.azure.com",
   ]
-  regional_zone_names = (var.create_regional_privatelink_zones && var.location != null) ? [for t in local.regional_templates : format(t, var.location)] : []
+
+  # Azure Backup geo code for location (region_code, else the built-in list), for
+  # privatelink.<geo code>.backup.windowsazure.com.
+  backup_region_code = var.region_code != null ? lower(var.region_code) : lookup(local.backup_region_codes, lower(replace(coalesce(var.location, "-"), " ", "")), null)
+
+  regional_zone_names = (var.create_regional_privatelink_zones && var.location != null) ? concat(
+    [for t in local.regional_templates : format(t, var.location)],
+    local.backup_region_code != null ? ["privatelink.${local.backup_region_code}.backup.windowsazure.com"] : [],
+  ) : []
+
+  # Region name -> Azure Backup geo code, from https://learn.microsoft.com/azure/backup/scripts/geo-code-list
+  # (region display names turned into region names). The private-endpoint module carries the same list.
+  backup_region_codes = {
+    "australiacentral"   = "acl"
+    "australiacentral2"  = "acl2"
+    "australiaeast"      = "ae"
+    "australiasoutheast" = "ase"
+    "brazilsouth"        = "brs"
+    "brazilsoutheast"    = "bse"
+    "canadacentral"      = "cnc"
+    "canadaeast"         = "cne"
+    "centralindia"       = "inc"
+    "centralus"          = "cus"
+    "centraluseuap"      = "ccy"
+    "chilecentral"       = "clc"
+    "chinaeast"          = "sha"
+    "chinaeast2"         = "sha2"
+    "chinaeast3"         = "sha3"
+    "chinanorth"         = "bjb"
+    "chinanorth2"        = "bjb2"
+    "chinanorth3"        = "bjb3"
+    "eastasia"           = "ea"
+    "eastus"             = "eus"
+    "eastus2"            = "eus2"
+    "eastus2euap"        = "ecy"
+    "francecentral"      = "frc"
+    "francesouth"        = "frs"
+    "germanynorth"       = "gn"
+    "germanywestcentral" = "gwc"
+    "indonesiacentral"   = "idc"
+    "israelcentral"      = "ilc"
+    "italynorth"         = "itn"
+    "japaneast"          = "jpe"
+    "japanwest"          = "jpw"
+    "jioindiacentral"    = "jic"
+    "jioindiawest"       = "jiw"
+    "koreacentral"       = "krc"
+    "koreasouth"         = "krs"
+    "malaysiasouth"      = "mys"
+    "malaysiawest"       = "myw"
+    "mexicocentral"      = "mxc"
+    "newzealandnorth"    = "nzn"
+    "northcentralus"     = "ncus"
+    "northeurope"        = "ne"
+    "norwayeast"         = "nwe"
+    "norwaywest"         = "nww"
+    "polandcentral"      = "plc"
+    "qatarcentral"       = "qac"
+    "southafricanorth"   = "san"
+    "southafricawest"    = "saw"
+    "southcentralus"     = "scus"
+    "southeastasia"      = "sea"
+    "southeastus"        = "use"
+    "southindia"         = "ins"
+    "spaincentral"       = "spc"
+    "swedencentral"      = "sdc"
+    "swedensouth"        = "sds"
+    "switzerlandnorth"   = "szn"
+    "switzerlandwest"    = "szw"
+    "taiwannorth"        = "twn"
+    "taiwannorthwest"    = "twnr"
+    "uaecentral"         = "uac"
+    "uaenorth"           = "uan"
+    "uksouth"            = "uks"
+    "ukwest"             = "ukw"
+    "usdodcentral"       = "udc"
+    "usdodeast"          = "ude"
+    "usgovarizona"       = "uga"
+    "usgovtexas"         = "ugt"
+    "usgovvirginia"      = "ugv"
+    "westcentralus"      = "wcus"
+    "westeurope"         = "we"
+    "westindia"          = "inw"
+    "westus"             = "wus"
+    "westus2"            = "wus2"
+    "westus3"            = "wus3"
+  }
 
   privatelink_names = var.create_default_privatelink_zones ? tolist(var.privatelink_dns_zones) : []
 

@@ -248,3 +248,79 @@ run "timeouts_unset_by_default" {
     error_message = "No vnet link timeout should be set unless the caller sets one."
   }
 }
+
+run "default_privatelink_zones_cover_the_private_endpoint_zone_table" {
+  command = plan
+
+  variables {
+    create_default_privatelink_zones = true
+  }
+
+  assert {
+    condition = alltrue([for z in [
+      "privatelink.services.ai.azure.com",
+      "privatelink.cognitiveservices.azure.com",
+      "privatelink.openai.azure.com",
+      "privatelink.sqlx.cosmos.azure.com",
+      "privatelink.ts.eventgrid.azure.net",
+      "privatelink.prod.powerquery.microsoft.com",
+    ] : contains(keys(azurerm_private_dns_zone.this), z)])
+    error_message = "The default set should include the zones the private-endpoint module's zone table lists, Foundry Tools' three included."
+  }
+
+  assert {
+    condition     = !contains(keys(azurerm_private_dns_zone.this), "privatelink.azure.com") && !contains(keys(azurerm_private_dns_zone.this), "privatelink-global.wvd.microsoft.com")
+    error_message = "Zones for tenant-wide private links should stay out of the default set."
+  }
+}
+
+run "renders_the_newer_regional_zones" {
+  command = plan
+
+  variables {
+    create_regional_privatelink_zones = true
+    location                          = "uksouth"
+  }
+
+  assert {
+    condition = alltrue([for z in [
+      "privatelink.uksouth.azurecontainerapps.io",
+      "privatelink.uksouth.prometheus.monitor.azure.com",
+      "privatelink.uks.backup.windowsazure.com",
+      "privatelink.uksouth.backup.windowsazure.com",
+      "uksouth.privatelink.afs.azure.net",
+    ] : contains(keys(azurerm_private_dns_zone.this), z)])
+    error_message = "Regional zones should include Container Apps, Managed Prometheus and the geo-code Azure Backup zone, and keep the older names."
+  }
+}
+
+run "region_code_names_the_backup_zone" {
+  command = plan
+
+  variables {
+    create_regional_privatelink_zones = true
+    location                          = "futureregion"
+    region_code                       = "FRG"
+  }
+
+  assert {
+    condition     = contains(keys(azurerm_private_dns_zone.this), "privatelink.frg.backup.windowsazure.com")
+    error_message = "region_code should name the Azure Backup zone for a region the built-in list lacks."
+  }
+}
+
+run "warns_when_no_backup_region_code_is_known" {
+  command = plan
+
+  variables {
+    create_regional_privatelink_zones = true
+    location                          = "futureregion"
+  }
+
+  assert {
+    condition     = !anytrue([for z in keys(azurerm_private_dns_zone.this) : startswith(z, "privatelink.") && endswith(z, ".backup.windowsazure.com") && z != "privatelink.futureregion.backup.windowsazure.com"])
+    error_message = "Without a geo code no geo-code Azure Backup zone should be created."
+  }
+
+  expect_failures = [check.regional_zones_have_backup_region_code]
+}

@@ -36,9 +36,18 @@ Zones come from four sources, all optional and combined:
   derived from IPv4 CIDRs in `reverse_dns_zone_cidrs` (`192.168.1.0/24` -> `1.168.192.in-addr.arpa`;
   a prefix off the /8, /16 and /24 boundaries derives the classless dash form, for example
   `192.0.2.128/26` -> `128-26.2.0.192.in-addr.arpa`).
-- **The canonical Azure Private Link set** via `create_default_privatelink_zones` (60+ global zones,
-  overridable through `privatelink_dns_zones`), plus the region-specific ones (AKS, backup, file sync,
-  Kusto) via `create_regional_privatelink_zones` and `location`.
+- **The canonical Azure Private Link set** via `create_default_privatelink_zones` (80+ global zones,
+  overridable through `privatelink_dns_zones`), plus the region-specific ones (AKS, Container Apps,
+  Kusto, Managed Prometheus, Azure Backup, file sync) via `create_regional_privatelink_zones` and
+  `location`. Azure Backup names its zone by the region's geo code
+  (`privatelink.uks.backup.windowsazure.com` for uksouth), looked up from `location` or set with
+  `region_code`; the older `privatelink.<region>.backup.windowsazure.com` and
+  `<region>.privatelink.afs.azure.net` zones are still created so existing ones are not removed.
+  Zones for tenant-wide or shared private links (`privatelink.azure.com`, the two Azure Virtual
+  Desktop zones, `privatelink.fabric.microsoft.com`, `privatelink.purview-service.microsoft.com`) are
+  not in the default set: a linked zone without the matching endpoint can break that service's name
+  resolution for every linked network, so add them through `private_dns_zones` when you deploy those
+  private links.
 
 Vnet linking is unified: `default_vnet_links` is applied to **every** zone the module creates (the
 usual "link all privatelink zones to the hub" case), and per-zone `vnet_links` are merged on top for
@@ -53,7 +62,11 @@ entry (in `default_vnet_links` or a zone's `vnet_links`) takes `timeouts` for th
 optional with no default, so the provider's own default applies unless you set one.
 
 Pairs with the [private-endpoint](https://github.com/libre-devops/terraform-azurerm-private-endpoint)
-module: feed `private_dns_zone_ids_zipmap` (or `private_dns_zone_ids`) into its DNS zone group.
+module: pass this module's resource group id as its `private_dns_zone_resource_group_id`, or this
+module's `private_dns_zone_ids` output as its `private_dns_zone_ids_by_name`, and it looks each
+endpoint's zones up by the target's type and subresource. Its `private_dns_zone_table` output is the
+matching lookup (target type and subresource to zone names), and the default set here covers every
+commercial zone in it apart from the tenant-wide ones above.
 
 ## Usage
 

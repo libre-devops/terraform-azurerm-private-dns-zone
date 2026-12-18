@@ -25,3 +25,12 @@ check "single_registration_per_vnet" {
     error_message = "More than one zone enables registration for the same virtual network; Azure allows auto-registration on only one zone per vnet."
   }
 }
+
+# The Azure Backup zone is named by the region's geo code, which the module looks up from location.
+# Warn when it is not known, so the zone is not silently missing.
+check "regional_zones_have_backup_region_code" {
+  assert {
+    condition     = !var.create_regional_privatelink_zones || var.location == null || local.backup_region_code != null
+    error_message = "No Azure Backup geo code is known for location \"${var.location == null ? "" : var.location}\", so privatelink.<geo code>.backup.windowsazure.com is not created. Set region_code (see https://learn.microsoft.com/azure/backup/scripts/geo-code-list)."
+  }
+}
